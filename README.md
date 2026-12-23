@@ -1,76 +1,62 @@
-# PRCP-1007: Indian Liver Patient Disease Prediction
+# Liver Disease Detection (PRCP-1007)
 
-End-to-end machine learning capstone project for predicting liver disease using routine Liver Function Test (LFT) blood biochemistry markers and patient demographics from the **Indian Liver Patient Dataset (ILPD)**.
+End-to-end, **zero-leakage** machine learning capstone project for liver disease detection on the **Indian Liver Patient Dataset (ILPD)** using routine Liver Function Test (LFT) blood biochemistry markers and demographics.
 
 ---
 
-## Problem Statement & Deliverables
-- **Task 1:** Prepare a complete exploratory data analysis (EDA) report on the given dataset.
-- **Task 2:** Build and evaluate predictive models using multiple classification algorithms.
-- **Task 3:** Provide an analysis explaining the basis of model design, preprocessing, and feature engineering.
-- **Model Comparison Report:** Compare multiple models and recommend the best candidate.
-- **Report on Challenges Faced:** Document data quality and modeling challenges alongside applied techniques and reasoning.
+## Key Improvement Highlight
+Using strictly inside-pipeline preprocessing, **model-specific domain feature views**, and a **heterogeneous soft-voting ensemble (`HetVote: 2×ExtraTrees + KNN + LogisticRegression`)** evaluated across **50 stratified CV folds (`5×10`)** on `X_train_raw`:
+
+| Stage | Best Model | CV ROC-AUC | Untouched Test ROC-AUC |
+| :--- | :--- | ---: | ---: |
+| Original honest baseline | `RBF SVM` (unleaked CV) | `0.7207 ± 0.0362` | `0.8193` |
+| Single model + rich hepatology features | `Extra Trees (rich, entropy)` | `0.7496 ± 0.0438` | `0.8062` |
+| **Final selected ensemble (Platt calibrated)** | **`HetVote (2×ET + KNN + LR)`** | **`0.7536 ± 0.0415` (`+0.0329`)** | **`0.8103` (95% CI: `0.7288–0.8814`)** |
+
+- **Wilcoxon paired test vs. `RBF SVM (raw+log)` across 50 CV folds:** `diff = +0.0226, p < 0.0001`.
+- **Previous pre-CV oversampling leakage bug fixed** (original `Gradient Boosting` grid search reported a leaked `0.9304`; true honest CV is `0.7207 ± 0.0441`).
+- **Held-out test (`n = 114`) @ Train-OOF Youden's J (`0.785`):** `Balanced Acc = 0.7755`, `Macro F1 = 0.7084`, `Specificity = 0.9091`, `Precision = 0.9455`, `Sensitivity = 0.6420`, `PR-AUC = 0.9255`, `Brier = 0.1614`.
 
 ---
 
 ## Repository Structure
 ```text
 ├── Data/
-│   └── Indian Liver Patient Dataset (ILPD).csv   # Raw headerless dataset (583 rows x 11 cols)
-├── outputs/                                       # Extracted PNG charts & graphs from notebook
+│   └── Indian Liver Patient Dataset (ILPD).csv       # Raw headerless dataset (583 rows x 11 cols)
+├── model_artifacts/
+│   ├── liver_disease_best_pipeline.joblib            # Fitted calibrated HetVote pipeline
+│   └── liver_disease_best_metadata.json              # Model metadata & OOF thresholds
+├── outputs/                                          # All 7 generated PNG charts & graphs
 │   ├── 01_target_gender_age_distributions.png
 │   ├── 02_univariate_biochemical_distributions.png
 │   ├── 03_bivariate_boxplots_by_diagnosis.png
 │   ├── 04_pearson_spearman_correlation_heatmaps.png
-│   ├── 05_roc_pr_model_comparison.png
-│   └── 06_confusion_matrix_feature_importance.png
-├── PRCP-1007-LiverPatientPred.ipynb               # Main single-notebook project submission
-├── OUTPUTS.md                                     # Visual gallery + key executed tables
-├── README.md                                      # Project overview & setup guide
+│   ├── 05_calibration_and_thresholds.png
+│   ├── 06_roc_pr_model_comparison.png
+│   └── 07_confusion_matrix_permutation_importance.png
+├── PRCP-1007-LiverPatientPred.ipynb                  # Complete executed single-notebook solution
+├── OUTPUTS.md                                        # Full visual gallery & executed tables
+├── README.md                                         # Project overview & run instructions
 └── .gitignore
 ```
 
 ---
 
-## Dataset Summary (`ILPD`)
-- **Records:** `583` raw rows (`570` unique after removing `13` exact duplicate rows)
-- **Features:** `10` inputs (`Age`, `Gender`, `Total_Bilirubin`, `Direct_Bilirubin`, `Alkaline_Phosphotase`, `Alamine_Aminotransferase`, `Aspartate_Aminotransferase`, `Total_Proteins`, `Albumin`, `Albumin_and_Globulin_Ratio`)
-- **Target:** `1` = Liver Disease (`416` raw / `406` deduplicated), `2` = No Liver Disease (`167` raw / `164` deduplicated)
-- **Cohort:** North East Andhra Pradesh, India; ages `4–90` (`>89` top-coded as `90`); `441` Male / `142` Female (`430` / `140` deduplicated)
-- **Notable data quality checks:** `4` missing `Albumin_and_Globulin_Ratio` values (`0.69%`), `13` exact duplicate rows, `3` rows where `Direct_Bilirubin > Total_Bilirubin`, and `6` rows where reported `A/G Ratio` differs from `Albumin / (Total_Proteins - Albumin)` by `> 0.5`.
-
----
-
-## Modeling Pipeline & Key Results
-1. **Deduplication:** `583 → 570` unique patients before splitting.
-2. **Stratified Split:** 80% Train (`456`) / 20% Test (`114`).
-3. **Preprocessing:** Training-set median imputation (`0.9650` for `A/G Ratio`), binary encoding, `4` engineered clinical ratios (`Indirect_Bilirubin`, `AST_ALT_Ratio`, `Globulin`, `Albumin_Protein_Ratio`), and `RobustScaler`.
-4. **Class Imbalance:** `class_weight='balanced'` and minority upsampling inside the training set.
-5. **Models Evaluated (`10` total):** Logistic Regression, KNN, RBF SVM, Decision Tree, Random Forest (baseline & tuned), Extra Trees, Gradient Boosting (baseline & tuned), and AdaBoost.
-
-| Top Models | Test Accuracy | Recall | Specificity | F1-Score | Test ROC-AUC | CV ROC-AUC (Mean ± Std) |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| **SVM (RBF)** | 0.7456 | 0.6420 | 1.0000 | 0.7820 | **0.8193** | **0.7207 ± 0.0362** |
-| **AdaBoost** | 0.6491 | 0.5432 | 0.9091 | 0.6875 | 0.8146 | 0.6945 ± 0.0375 |
-| **Extra Trees** | 0.7368 | 0.7037 | 0.8182 | 0.7917 | 0.8092 | 0.7166 ± 0.0353 |
-| **Logistic Regression** | 0.7368 | 0.6790 | 0.8788 | 0.7857 | 0.8036 | 0.7178 ± 0.0259 |
-| **Random Forest (Tuned)** | 0.7368 | 0.7407 | 0.7273 | 0.8000 | 0.7759 | 0.7205 ± 0.0379 |
-
-See [**`OUTPUTS.md`**](OUTPUTS.md) for all **6 visualizations**, full 10-model leaderboard, threshold trade-off table, classification report, and sample inference outputs.
-
----
-
-## Methodological & Clinical Notes
-- This project is a **research/capstone decision-support prototype**, not a clinically validated diagnostic tool.
-- Key limitations in the current notebook include the small single-region dataset (`n = 570`), class and gender imbalance (`75.4%` male), pre-CV oversampling for `gb_grid` (inflating its grid-search CV score), running CV on pre-scaled features rather than inside a `Pipeline`, and test-set threshold inspection. Addressing these and performing external validation would be required before real-world use.
+## PRCP-1007 Deliverables Covered
+- **Task 1 — Complete EDA Report:** Schema, placeholders, duplicates (`13` exact pairs), domain audit (`3` impossible `Direct > Total Bilirubin` rows, `6` large `A/G` discrepancies, `Age == 90` top-coding), distributions of all `9` numeric features, `Chi-Square` test, `Mann-Whitney U` + rank-biserial `r` + `BH FDR`, `Pearson/Spearman`, `VIF`, and 20-seed `Mutual Information`.
+- **Task 2 — Multi-Model Prediction:** `DummyClassifier`, `9` diverse classifiers, and `2` heterogeneous soft-voting ensembles, with `Sigmoid (Platt)` probability calibration, Train-OOF threshold optimization, `2,000`-resample bootstrap 95% CIs, subgroup audit, and strict schema/bound/biochemical input validator.
+- **Task 3 — Basis of Model Design:** Empirically verified **model-specific feature views**:
+  - `raw` (10 features + `log1p` + `StandardScaler`) for linear/kernel/NB models
+  - `clinical4` (14 features + `Yeo-Johnson`) for `KNN`
+  - `rich` (19 hepatology features including `Direct_Total_Ratio`, `Log_AST_ALT`, `Log_Enzyme_Load`, `Log_Cholestatic_Index`, and `Abnormal_LFT_Count`) for `Extra Trees` and `Random Forest`
+- **Model Comparison Report & Challenges Faced:** Full leaderboard in [`OUTPUTS.md`](OUTPUTS.md) and documented challenges/mitigations inside Section 7 of the notebook.
 
 ---
 
 ## How to Run
 ```bash
-git clone <your-repo-url>
-cd <repo-folder>
-pip install numpy pandas scipy matplotlib seaborn scikit-learn jupyter
+pip install numpy pandas scipy statsmodels matplotlib seaborn scikit-learn joblib jupyter
 jupyter notebook PRCP-1007-LiverPatientPred.ipynb
 ```
-Ensure `Data/Indian Liver Patient Dataset (ILPD).csv` stays in its relative path before executing all cells.
+
+> **Disclaimer:** This project is a **research decision-support prototype**, not a clinically validated diagnostic tool. External multi-center validation, richer clinical covariates, and prospective calibration monitoring are required before any real-world healthcare deployment.

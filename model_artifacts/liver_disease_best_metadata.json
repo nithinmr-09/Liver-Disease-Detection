@@ -1,0 +1,26 @@
+{
+  "selected_model": "HetVote (2*ET + KNN + LR)",
+  "calibration": "Sigmoid (Platt)",
+  "feature_order": [
+    "Age",
+    "Gender",
+    "Total_Bilirubin",
+    "Direct_Bilirubin",
+    "Alkaline_Phosphotase",
+    "Alamine_Aminotransferase",
+    "Aspartate_Aminotransferase",
+    "Total_Proteins",
+    "Albumin",
+    "Albumin_and_Globulin_Ratio"
+  ],
+  "cv_roc_auc_5x10_mean": 0.7536,
+  "cv_roc_auc_5x10_std": 0.0415,
+  "test_roc_auc": 0.8103,
+  "test_pr_auc": 0.9255,
+  "thresholds": {
+    "default": 0.5,
+    "youden": 0.785,
+    "screening_sens90": 0.535
+  },
+  "disclaimer": "Research decision-support prototype only \u2014 NOT validated for clinical diagnosis."
+}
